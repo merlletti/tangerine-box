@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>감귤 박스 (Tangerine Box) - 초등 수학 퍼즐</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --bg-outer: #eef5d8;
+            --bg-card: #fffdf7;
+            --border-green: #43a047;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR", sans-serif;
+            background-color: var(--bg-outer);
+            color: #1f2937;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+
+        /* 보드 컨테이너 */
+        #game-board-wrapper {
+            position: relative;
+            background-color: #f7fbed;
+            border: 4px solid #4caf50;
+            border-radius: 18px;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.06);
+            touch-action: none;
+            width: 100%;
+            aspect-ratio: 14 / 8;
+            min-height: 320px;
+            max-height: 62vh;
+        }
+
+        /* 격자 셀 */
+        .grid-cell {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+        }
+
+        .grid-cell:nth-child(even) {
+            background-color: rgba(139, 195, 74, 0.08);
+        }
+
+        /* 감귤 아이템 */
+        .tangerine {
+            position: relative;
+            width: 90%;
+            height: 90%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.12s ease;
+            z-index: 2;
+        }
+
+        .tangerine:hover {
+            transform: scale(1.06);
+        }
+
+        .tangerine.in-selection {
+            transform: scale(1.1);
+            filter: drop-shadow(0 0 6px rgba(255, 111, 0, 0.9));
+        }
+
+        .tangerine.in-selection .tangerine-body {
+            stroke: #d50000;
+            stroke-width: 3.5px;
+        }
+
+        /* 터치로 선택된 꼭짓점 표시 */
+        .tangerine.anchor-selected::after {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border: 2.5px dashed #ff3d00;
+            border-radius: 50%;
+            animation: spinSlow 6s linear infinite;
+            pointer-events: none;
+        }
+
+        @keyframes spinSlow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* 자동 재배치 팝 애니메이션 */
+        @keyframes tangerineShufflePop {
+            0% {
+                transform: scale(0.3) rotate(-18deg);
+                opacity: 0.4;
+            }
+            65% {
+                transform: scale(1.12) rotate(6deg);
+                opacity: 1;
+            }
+            100% {
+                transform: scale(1) rotate(0deg);
+                opacity: 1;
+            }
+        }
+
+        .tangerine.shuffle-pop {
+            animation: tangerineShufflePop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        /* 초과 시 흔들림 피드백 */
+        @keyframes gentleShake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        .shake-box {
+            animation: gentleShake 0.25s ease-in-out;
+        }
+
+        /* 힌트 강조 애니메이션 */
+        .tangerine.hint-glow {
+            animation: hintPulse 0.65s ease-in-out infinite alternate;
+            z-index: 5;
+        }
+
+        @keyframes hintPulse {
+            0% {
+                transform: scale(1.02);
+                filter: drop-shadow(0 0 4px #ffd600);
+            }
+            100% {
+                transform: scale(1.18);
+                filter: drop-shadow(0 0 12px #ff9100);
+            }
+        }
+
+        /* 선택 직사각형 오버레이 */
+        #selection-box {
+            position: absolute;
+            pointer-events: none;
+            border: 3px solid #ff6d00;
+            background-color: rgba(255, 152, 0, 0.24);
+            border-radius: 12px;
+            z-index: 4;
+            transition: all 0.05s ease-out;
+            box-shadow: 0 0 12px rgba(255, 109, 0, 0.35);
+        }
+
+        #selection-box.valid-match {
+            border-color: #00c853;
+            background-color: rgba(0, 200, 83, 0.28);
+            box-shadow: 0 0 16px rgba(0, 200, 83, 0.6);
+        }
+
+        /* 과즙 파티클 애니메이션 */
+        .juice-particle {
+            position: absolute;
+            pointer-events: none;
+            border-radius: 50%;
+            z-index: 20;
+            animation: juiceBurst 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes juiceBurst {
+            0% {
+                transform: translate(0, 0) scale(1);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(var(--tx), var(--ty)) scale(0.2);
+                opacity: 0;
+            }
+        }
+
+        /* 점수 팝업 */
+        .score-popup {
+            position: absolute;
+            pointer-events: none;
+            font-weight: 900;
+            color: #e65100;
+            text-shadow: 0 2px 0 #ffffff, 0 -1px 0 #ffffff, 1px 0 0 #ffffff, -1px 0 0 #ffffff;
+            z-index: 25;
+            animation: floatUp 0.8s ease-out forwards;
+        }
+
+        @keyframes floatUp {
+            0% {
+                transform: translate(-50%, 0) scale(0.7);
+                opacity: 0;
+            }
+            25% {
+                transform: translate(-50%, -10px) scale(1.15);
+                opacity: 1;
+            }
+            100% {
+                transform: translate(-50%, -42px) scale(1);
+                opacity: 0;
+            }
+        }
+
+        /* 입체 버튼 */
+        .btn-kid {
+            transition: all 0.1s ease;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.16);
+        }
+        .btn-kid:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.16);
+        }
+
+        /* 감귤 숫자 시인성 강화 */
+        .tangerine-num {
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow:
+                -1.5px -1.5px 0 #7c2d12,
+                 1.5px -1.5px 0 #7c2d12,
+                -1.5px  1.5px 0 #7c2d12,
+                 1.5px  1.5px 0 #7c2d12,
+                 0px    2px   3px rgba(0, 0, 0, 0.55);
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between py-3 px-2 sm:px-4">
+
+    <!-- 상단 헤더 & 4단계 모드 탭 -->
+    <header class="w-full max-w-5xl flex flex-wrap items-center justify-between gap-2 mb-2 px-1">
+        <div class="flex items-center gap-2.5">
+            <!-- 제주 감귤 로고 -->
+            <div class="w-11 h-11 bg-orange-500 rounded-2xl flex items-center justify-center shadow-md border-2 border-orange-300 relative shrink-0">
+                <svg viewBox="0 0 64 64" class="w-8 h-8">
+                    <circle cx="32" cy="36" r="22" fill="#FF8C1A"/>
+                    <path d="M32 14 C32 8, 42 6, 46 12 C40 16, 34 15, 32 14 Z" fill="#38A169"/>
+                    <path d="M32 15 L32 10" stroke="#22543D" stroke-width="3" stroke-linecap="round"/>
+                </svg>
+                <span class="absolute -bottom-1 -right-1 bg-green-600 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full border border-white">수학</span>
+            </div>
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-black text-orange-600 tracking-tight leading-none">
+                    감귤 박스 <span class="text-sm sm:text-base text-green-700 font-bold">Tangerine Box</span>
+                </h1>
+                <p class="text-xs text-gray-600 hidden sm:block mt-0.5">드래그하거나 감귤을 차례로 터치해 직사각형 합을 맞추세요!</p>
+            </div>
+        </div>
+
+        <!-- 10, 20, 50, 100 만들기 탭 버튼 -->
+        <div class="flex items-center gap-1.5 bg-white/95 p-1.5 rounded-2xl shadow-sm border border-green-200 overflow-x-auto max-w-full" id="mode-selector">
+            <button data-target="10" class="mode-btn btn-kid px-3 py-1.5 rounded-xl font-black text-sm sm:text-base bg-orange-500 text-white">
+                10 만들기
+            </button>
+            <button data-target="20" class="mode-btn btn-kid px-3 py-1.5 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 hover:bg-amber-200">
+                20 만들기
+            </button>
+            <button data-target="50" class="mode-btn btn-kid px-3 py-1.5 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 hover:bg-amber-200">
+                50 만들기
+            </button>
+            <button data-target="100" class="mode-btn btn-kid px-3 py-1.5 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 hover:bg-amber-200">
+                100 만들기
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 게임 카드 -->
+    <main class="w-full max-w-5xl bg-[#fffdf7] rounded-3xl shadow-xl border-2 border-amber-200 p-3 sm:p-5 flex flex-col gap-3">
+
+        <!-- 상단 상태 표시줄 (HUD) -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 items-center bg-amber-50 p-2.5 sm:p-3 rounded-2xl border border-amber-200">
+            
+            <!-- 목표 숫자 & 현재 선택 합계 -->
+            <div class="col-span-2 flex items-center justify-between bg-white px-3.5 py-2 rounded-xl border-2 border-orange-300 shadow-sm">
+                <div class="flex flex-col">
+                    <span class="text-xs font-bold text-orange-600">목표 숫자</span>
+                    <span id="hud-target" class="text-2xl sm:text-3xl font-black text-orange-600 leading-tight">10 만들기</span>
+                </div>
+
+                <div class="h-9 w-[2px] bg-orange-100 mx-2"></div>
+
+                <div class="flex flex-col items-end">
+                    <span class="text-xs font-bold text-gray-500">현재 합계 / 목표</span>
+                    <div class="flex items-baseline gap-1.5">
+                        <span id="hud-current-sum" class="text-2xl sm:text-3xl font-black text-gray-400">0</span>
+                        <span id="hud-target-slash" class="text-base sm:text-lg font-extrabold text-gray-400">/ 10</span>
+                        <span id="hud-sum-status" class="text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 ml-1">대기 중</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 점수 (수확한 감귤) -->
+            <div class="flex flex-col items-center justify-center bg-white px-3 py-2 rounded-xl border border-green-200 shadow-sm">
+                <span class="text-xs font-bold text-green-700">수확한 감귤</span>
+                <div class="text-2xl sm:text-3xl font-black text-green-600 leading-tight">
+                    <span id="hud-score">0</span><span id="hud-total-count" class="text-sm text-gray-400 font-bold">/112</span>
+                </div>
+            </div>
+
+            <!-- 남은 시간 & 타이머 토글 -->
+            <div class="flex flex-col items-center justify-center bg-white px-3 py-2 rounded-xl border border-amber-200 shadow-sm">
+                <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-bold text-amber-800">남은 시간</span>
+                    <button id="toggle-timer-mode" class="text-[11px] px-1.5 py-0.2 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold border border-amber-300 transition">
+                        2분 도전
+                    </button>
+                </div>
+                <div id="hud-timer" class="text-2xl sm:text-3xl font-black text-gray-800 leading-tight">2:00.0</div>
+                <div class="w-full h-1.5 bg-gray-200 rounded-full overflow-hidden mt-1">
+                    <div id="timer-bar" class="h-full bg-red-500 transition-all duration-100" style="width: 100%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 터치(클릭) 선택 도우미 바 -->
+        <div id="touch-helper-bar" class="hidden flex-wrap items-center justify-between gap-2 bg-orange-100 border border-orange-300 px-3.5 py-2 rounded-xl text-sm">
+            <div class="flex items-center gap-2 text-orange-950 font-bold">
+                <span class="text-lg">👆</span>
+                <span id="touch-helper-text">감귤을 차례로 터치해 직사각형 영역을 만들고 있어요!</span>
+            </div>
+            <button id="clear-selection-btn" class="px-3 py-1 bg-white hover:bg-orange-50 text-orange-700 font-bold rounded-lg border border-orange-300 text-xs shadow-sm">
+                선택 해제 (ESC)
+            </button>
+        </div>
+
+        <!-- 게임 보드 영역 -->
+        <div class="relative w-full flex justify-center items-center">
+            <div id="game-board-wrapper" class="p-1.5 sm:p-2.5 select-none">
+                <!-- 14열 x 8행 격자 -->
+                <div id="grid-container" class="w-full h-full grid gap-0.5 sm:gap-1 relative pointer-events-none"></div>
+
+                <!-- 선택 영역 사각형 박스 -->
+                <div id="selection-box" class="hidden"></div>
+
+                <!-- 🟢 시작 화면 오버레이 (열자마자 바로 시작하지 않고 플레이 버튼을 눌러 시작) -->
+                <div id="start-overlay" class="absolute inset-0 bg-[#fffdf7]/95 backdrop-blur-md rounded-xl z-40 flex flex-col items-center justify-center p-4 sm:p-6 text-center">
+                    <div class="flex items-center gap-2 mb-1.5">
+                        <span class="text-4xl sm:text-5xl">🍊</span>
+                        <h2 class="text-2xl sm:text-4xl font-black text-orange-600 tracking-tight">감귤 박스 수학 놀이</h2>
+                        <span class="text-4xl sm:text-5xl">🧮</span>
+                    </div>
+                    <div id="start-stage-badge" class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-orange-100 border border-orange-300 text-orange-800 text-xs sm:text-sm font-black mb-2">
+                        <span>🎯</span> <span id="start-stage-ready-text">10 만들기 준비 완료!</span>
+                    </div>
+                    <p class="text-xs sm:text-base text-gray-600 font-bold mb-4 max-w-lg">
+                        직사각형 모양으로 감귤을 묶어 목표 숫자를 만들어 보세요!<br class="hidden sm:inline">
+                        드래그하거나 감귤을 차례로 터치해서 직사각형을 만들 수 있어요.
+                    </p>
+
+                    <!-- 1단계: 목표 숫자 선택 -->
+                    <div class="w-full max-w-md mb-3">
+                        <div class="text-xs font-extrabold text-orange-800 mb-1.5">1. 목표 숫자 단계 선택</div>
+                        <div class="grid grid-cols-4 gap-1.5 sm:gap-2" id="start-stage-group">
+                            <button type="button" data-target="10" class="start-stage-btn btn-kid py-2 px-1 rounded-xl font-black text-sm sm:text-base bg-orange-500 text-white border-2 border-orange-600">
+                                10 만들기
+                            </button>
+                            <button type="button" data-target="20" class="start-stage-btn btn-kid py-2 px-1 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 border-2 border-amber-200 hover:bg-amber-200">
+                                20 만들기
+                            </button>
+                            <button type="button" data-target="50" class="start-stage-btn btn-kid py-2 px-1 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 border-2 border-amber-200 hover:bg-amber-200">
+                                50 만들기
+                            </button>
+                            <button type="button" data-target="100" class="start-stage-btn btn-kid py-2 px-1 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 border-2 border-amber-200 hover:bg-amber-200">
+                                100 만들기
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2단계: 시간 모드 선택 -->
+                    <div class="w-full max-w-md mb-5">
+                        <div class="text-xs font-extrabold text-green-800 mb-1.5">2. 놀이 방식 선택</div>
+                        <div class="grid grid-cols-2 gap-2" id="start-mode-group">
+                            <button type="button" data-timed="true" class="start-mode-btn btn-kid py-2 px-3 rounded-xl font-black text-sm sm:text-base bg-green-600 text-white border-2 border-green-700">
+                                ⏱️ 2분 도전
+                            </button>
+                            <button type="button" data-timed="false" class="start-mode-btn btn-kid py-2 px-3 rounded-xl font-black text-sm sm:text-base bg-green-100 text-green-900 border-2 border-green-200 hover:bg-green-200">
+                                🌱 연습 모드 (무제한)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 플레이 시작 버튼 -->
+                    <button type="button" id="btn-start-game" class="btn-kid px-8 sm:px-10 py-3.5 sm:py-4 bg-gradient-to-b from-orange-400 to-orange-600 hover:from-orange-500 hover:to-orange-700 text-white font-black text-xl sm:text-2xl rounded-2xl border-2 border-orange-300 shadow-lg flex items-center gap-2.5">
+                        <span>▶</span> <span id="btn-start-game-label">10 만들기 플레이 시작</span>
+                    </button>
+                </div>
+
+                <!-- 수동 일시정지 오버레이 -->
+                <div id="pause-overlay" class="hidden absolute inset-0 bg-amber-50/98 backdrop-blur-md rounded-xl z-30 flex flex-col items-center justify-center p-4 text-center">
+                    <div class="text-5xl mb-3">🍊⏸️</div>
+                    <h2 class="text-3xl font-black text-orange-600 mb-2">잠시 쉬어가는 시간!</h2>
+                    <p class="text-gray-600 font-medium mb-5 text-sm sm:text-base">준비되면 아래 버튼을 눌러 계속 수확해보세요.</p>
+                    <button type="button" id="resume-btn" class="btn-kid px-6 py-3 bg-green-500 hover:bg-green-600 text-white font-black text-xl rounded-2xl">
+                        ▶ 계속하기
+                    </button>
+                </div>
+
+                <!-- 자동 일시정지 & 자동 재배치 알림 오버레이 -->
+                <div id="auto-shuffle-overlay" class="hidden absolute inset-0 bg-amber-50/95 backdrop-blur-sm rounded-xl z-30 flex flex-col items-center justify-center p-4 text-center">
+                    <div class="text-5xl sm:text-6xl mb-3 animate-bounce">🍊🔀✨</div>
+                    <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-100 border border-orange-300 text-orange-800 text-xs font-extrabold mb-2">
+                        <span>⏸️</span> <span>타이머 자동 일시정지</span>
+                    </div>
+                    <h2 class="text-xl sm:text-3xl font-black text-orange-600 mb-1.5">더 이상 만들 수 있는 조합이 없어요!</h2>
+                    <p class="text-gray-700 font-bold text-sm sm:text-base">타이머를 잠시 멈추고 감귤 자리를 다시 섞을게요...</p>
+                </div>
+
+                <!-- 게임 종료 / 클리어 결과 모달 -->
+                <div id="gameover-overlay" class="hidden absolute inset-0 bg-white/95 backdrop-blur-sm rounded-xl z-30 flex flex-col items-center justify-center p-4 text-center">
+                    <div id="gameover-emoji" class="text-5xl sm:text-6xl mb-2">🎉🍊🎉</div>
+                    <h2 id="gameover-title" class="text-3xl sm:text-4xl font-black text-orange-600 mb-1">수확 완료!</h2>
+                    <p id="gameover-subtitle" class="text-gray-600 font-bold mb-4 text-sm sm:text-base">정말 대단한 암산 실력이에요!</p>
+
+                    <div class="flex gap-5 bg-amber-50 px-6 py-3 rounded-2xl border border-amber-200 mb-5">
+                        <div class="text-center">
+                            <div class="text-xs text-gray-500 font-bold">이번 점수</div>
+                            <div id="final-score" class="text-3xl font-black text-green-600">0개</div>
+                        </div>
+                        <div class="w-[1px] bg-amber-200"></div>
+                        <div class="text-center">
+                            <div class="text-xs text-gray-500 font-bold">최고 기록</div>
+                            <div id="final-best" class="text-3xl font-black text-orange-500">0개</div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center justify-center gap-3">
+                        <button type="button" id="play-again-btn" class="btn-kid px-6 py-3 bg-orange-500 hover:bg-orange-600 text-white font-black text-lg sm:text-xl rounded-2xl">
+                            다시 도전하기 🔄
+                        </button>
+                        <button type="button" id="gameover-home-btn" class="btn-kid px-5 py-3 bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-lg sm:text-xl rounded-2xl border border-amber-300">
+                            🏠 처음으로
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 하단 조작 버튼 바 -->
+        <div class="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-1">
+            <button type="button" id="btn-home" class="btn-kid flex items-center justify-center gap-1.5 py-2.5 px-2.5 bg-orange-100 hover:bg-orange-200 text-orange-900 font-extrabold rounded-xl border border-orange-300 text-sm">
+                <span>🏠</span> 처음으로
+            </button>
+
+            <button type="button" id="btn-hint" class="btn-kid flex items-center justify-center gap-1.5 py-2.5 px-2.5 bg-yellow-100 hover:bg-yellow-200 text-yellow-900 font-extrabold rounded-xl border border-yellow-300 text-sm">
+                <span>💡</span> 힌트 보기
+            </button>
+
+            <button type="button" id="btn-shuffle" class="btn-kid flex items-center justify-center gap-1.5 py-2.5 px-2.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-extrabold rounded-xl border border-emerald-300 text-sm">
+                <span>🔀</span> 자리 섞기
+            </button>
+
+            <button type="button" id="btn-new-board" class="btn-kid flex items-center justify-center gap-1.5 py-2.5 px-2.5 bg-sky-100 hover:bg-sky-200 text-sky-900 font-extrabold rounded-xl border border-sky-300 text-sm">
+                <span>🔄</span> 새 보드
+            </button>
+
+            <button type="button" id="btn-pause" class="btn-kid flex items-center justify-center gap-1.5 py-2.5 px-2.5 bg-amber-100 hover:bg-amber-200 text-amber-900 font-extrabold rounded-xl border border-amber-300 text-sm">
+                <span>⏸️</span> 일시 정지
+            </button>
+
+            <button type="button" id="btn-sound" class="btn-kid flex items-center justify-center gap-1.5 py-2.5 px-2.5 bg-purple-100 hover:bg-purple-200 text-purple-900 font-extrabold rounded-xl border border-purple-300 text-sm">
+                <span id="sound-icon">🔊</span> <span id="sound-text">소리 켜짐</span>
+            </button>
+        </div>
+
+        <!-- 하단 놀이 방법 안내 -->
+        <div class="bg-green-50 border border-green-200 rounded-2xl p-3 text-xs sm:text-sm text-green-950 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div class="flex items-start sm:items-center gap-2">
+                <span class="text-lg leading-none">🍊</span>
+                <span>
+                    <strong>놀이 방법:</strong> 직사각형 안에 들어온 감귤 숫자의 합이 <strong>목표 숫자</strong>가 되도록 <strong>드래그</strong>하거나, 감귤들을 <strong>차례대로 터치</strong>하세요!
+                </span>
+            </div>
+            <div class="text-xs font-extrabold text-green-800 bg-white px-2.5 py-1 rounded-lg border border-green-200 shrink-0">
+                현재 단계 최고 기록: <span id="hud-best-score" class="text-orange-600 text-sm">0</span>개
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // --- 1. Web Audio API 효과음 엔진 ---
+            class SoundFX {
+                constructor() {
+                    this.enabled = true;
+                    this.ctx = null;
+                }
+
+                init() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            this.ctx = new AudioCtx();
+                        }
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                }
+
+                playPop(combo = 1) {
+                    if (!this.enabled) return;
+                    this.init();
+                    if (!this.ctx) return;
+
+                    const now = this.ctx.currentTime;
+                    const freqs = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50];
+                    const freq = freqs[Math.min(combo - 1, freqs.length - 1)];
+
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq * 0.85, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 1.45, now + 0.12);
+
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.19);
+                }
+
+                playSelectTick() {
+                    if (!this.enabled) return;
+                    this.init();
+                    if (!this.ctx) return;
+
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(550, now + 0.04);
+
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.055);
+                }
+
+                playInvalid() {
+                    if (!this.enabled) return;
+                    this.init();
+                    if (!this.ctx) return;
+
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(185, now);
+                    osc.frequency.linearRampToValueAtTime(135, now + 0.13);
+
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                }
+
+                playReshuffleChime() {
+                    if (!this.enabled) return;
+                    this.init();
+                    if (!this.ctx) return;
+
+                    const notes = [440.00, 554.37, 659.25, 880.00];
+                    notes.forEach((freq, idx) => {
+                        const now = this.ctx.currentTime + idx * 0.065;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now);
+                        gain.gain.setValueAtTime(0.16, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.23);
+                    });
+                }
+
+                playClearFanfare() {
+                    if (!this.enabled) return;
+                    this.init();
+                    if (!this.ctx) return;
+
+                    const notes = [523.25, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const now = this.ctx.currentTime + idx * 0.1;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(freq, now);
+                        gain.gain.setValueAtTime(0.22, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.36);
+                    });
+                }
+            }
+
+            const sound = new SoundFX();
+
+            // --- 2. 게임 설정 및 상태 ---
+            const ROWS = 8;
+            const COLS = 14; // 14 x 8 = 112개 감귤
+            const GAME_DURATION = 120;
+
+            const state = {
+                gameStarted: false, // 플레이 버튼을 누르기 전에는 false 유지
+                target: 10,
+                grid: [],
+                score: 0,
+                combo: 0,
+                lastMatchTime: 0,
+                timeLeft: GAME_DURATION,
+                timerEnabled: true,
+                timerInterval: null,
+                isPaused: false,
+                isAutoShuffling: false,
+                autoShuffleTimeout: null,
+                isGameOver: false,
+                isDragging: false,
+                dragStartCell: null,
+                dragCurrentCell: null,
+                tapAnchors: [],
+                activeBox: null,
+                bestScores: { 10: 0, 20: 0, 50: 0, 100: 0 }
+            };
+
+            try {
+                const saved = localStorage.getItem('tangerine_box_best_v3');
+                if (saved) {
+                    state.bestScores = Object.assign(state.bestScores, JSON.parse(saved));
+                }
+            } catch (e) {}
+
+            function saveBestScore() {
+                if (state.score > state.bestScores[state.target]) {
+                    state.bestScores[state.target] = state.score;
+                    try {
+                        localStorage.setItem('tangerine_box_best_v3', JSON.stringify(state.bestScores));
+                    } catch (e) {}
+                }
+                updateHUD();
+            }
+
+            // --- 3. DOM 요소 참조 ---
+            const boardWrapper = document.getElementById('game-board-wrapper');
+            const gridContainer = document.getElementById('grid-container');
+            const selectionBoxEl = document.getElementById('selection-box');
+            const startOverlay = document.getElementById('start-overlay');
+            const hudTarget = document.getElementById('hud-target');
+            const hudTargetSlash = document.getElementById('hud-target-slash');
+            const hudCurrentSum = document.getElementById('hud-current-sum');
+            const hudSumStatus = document.getElementById('hud-sum-status');
+            const hudScore = document.getElementById('hud-score');
+            const hudTotalCount = document.getElementById('hud-total-count');
+            const hudTimer = document.getElementById('hud-timer');
+            const timerBar = document.getElementById('timer-bar');
+            const hudBestScore = document.getElementById('hud-best-score');
+            const touchHelperBar = document.getElementById('touch-helper-bar');
+            const touchHelperText = document.getElementById('touch-helper-text');
+            const pauseOverlay = document.getElementById('pause-overlay');
+            const autoShuffleOverlay = document.getElementById('auto-shuffle-overlay');
+            const gameoverOverlay = document.getElementById('gameover-overlay');
+
+            // --- 4. 단계별 맞춤 숫자 생성 알고리즘 ---
+            function createComplementPair(target) {
+                let a;
+                if (target === 10) {
+                    a = Math.floor(Math.random() * 9) + 1; // 1~9
+                } else if (target === 20) {
+                    a = Math.floor(Math.random() * 14) + 2; // 2~15
+                } else if (target === 50) {
+                    if (Math.random() < 0.75) {
+                        a = (Math.floor(Math.random() * 7) + 1) * 5; // 5~35 (5의 배수)
+                    } else {
+                        a = Math.floor(Math.random() * 31) + 5; // 5~35
+                    }
+                } else {
+                    const roll = Math.random();
+                    if (roll < 0.6) {
+                        a = (Math.floor(Math.random() * 7) + 1) * 10; // 10~70 (10의 배수)
+                    } else {
+                        a = (Math.floor(Math.random() * 13) + 2) * 5; // 10~70 (5의 배수)
+                    }
+                }
+                return [a, target - a];
+            }
+
+            function buildGridData() {
+                const totalCells = ROWS * COLS;
+                const pairCount = Math.floor(totalCells / 2);
+                const pool = [];
+
+                for (let i = 0; i < pairCount; i++) {
+                    const pair = createComplementPair(state.target);
+                    pool.push(pair[0], pair[1]);
+                }
+
+                // Fisher-Yates 셔플
+                for (let i = pool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    const tmp = pool[i];
+                    pool[i] = pool[j];
+                    pool[j] = tmp;
+                }
+
+                state.grid = [];
+                let idx = 0;
+                for (let r = 0; r < ROWS; r++) {
+                    const row = [];
+                    for (let c = 0; c < COLS; c++) {
+                        row.push({
+                            r: r,
+                            c: c,
+                            value: pool[idx++],
+                            removed: false
+                        });
+                    }
+                    state.grid.push(row);
+                }
+
+                // 확정적 인접 해답 쌍 4곳 배치
+                const guaranteedAdjacentPairs = [
+                    { r1: 0, c1: 1, r2: 0, c2: 2 },
+                    { r1: 2, c1: 5, r2: 3, c2: 5 },
+                    { r1: 4, c1: 9, r2: 4, c2: 10 },
+                    { r1: 6, c1: 3, r2: 7, c2: 3 }
+                ];
+
+                guaranteedAdjacentPairs.forEach(spot => {
+                    const pair = createComplementPair(state.target);
+                    state.grid[spot.r1][spot.c1].value = pair[0];
+                    state.grid[spot.r2][spot.c2].value = pair[1];
+                });
+            }
+
+            // --- 5. 시작 화면 & 게임 시작 / 처음으로 제어 ---
+            function syncStageAndModeUI() {
+                // 상단 헤더 단계 버튼 동기화
+                document.querySelectorAll('.mode-btn').forEach(b => {
+                    if (parseInt(b.dataset.target, 10) === state.target) {
+                        b.className = 'mode-btn btn-kid px-3 py-1.5 rounded-xl font-black text-sm sm:text-base bg-orange-500 text-white';
+                    } else {
+                        b.className = 'mode-btn btn-kid px-3 py-1.5 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 hover:bg-amber-200';
+                    }
+                });
+
+                // 시작 화면 단계 버튼 동기화
+                document.querySelectorAll('.start-stage-btn').forEach(b => {
+                    if (parseInt(b.dataset.target, 10) === state.target) {
+                        b.className = 'start-stage-btn btn-kid py-2 px-1 rounded-xl font-black text-sm sm:text-base bg-orange-500 text-white border-2 border-orange-600';
+                    } else {
+                        b.className = 'start-stage-btn btn-kid py-2 px-1 rounded-xl font-black text-sm sm:text-base bg-amber-100 text-orange-900 border-2 border-amber-200 hover:bg-amber-200';
+                    }
+                });
+
+                // 시작 화면 시간 모드 버튼 동기화
+                document.querySelectorAll('.start-mode-btn').forEach(b => {
+                    const isTimedBtn = b.dataset.timed === 'true';
+                    if (isTimedBtn === state.timerEnabled) {
+                        b.className = 'start-mode-btn btn-kid py-2 px-3 rounded-xl font-black text-sm sm:text-base bg-green-600 text-white border-2 border-green-700';
+                    } else {
+                        b.className = 'start-mode-btn btn-kid py-2 px-3 rounded-xl font-black text-sm sm:text-base bg-green-100 text-green-900 border-2 border-green-200 hover:bg-green-200';
+                    }
+                });
+
+                // 상단 HUD 타이머 모드 배지 동기화
+                const toggleTimerBtn = document.getElementById('toggle-timer-mode');
+                if (toggleTimerBtn) {
+                    toggleTimerBtn.textContent = state.timerEnabled ? '2분 도전' : '연습 모드';
+                    toggleTimerBtn.className = state.timerEnabled
+                        ? 'text-[11px] px-1.5 py-0.2 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold border border-amber-300 transition'
+                        : 'text-[11px] px-1.5 py-0.2 rounded bg-green-100 hover:bg-green-200 text-green-900 font-bold border border-green-300 transition';
+                }
+
+                // 시작 화면의 현재 선택 단계 배지 및 시작 버튼 문구 동기화
+                const startReadyText = document.getElementById('start-stage-ready-text');
+                const startBtnLabel = document.getElementById('btn-start-game-label');
+                const modeLabel = state.timerEnabled ? '2분 도전' : '연습 모드';
+                if (startReadyText) {
+                    startReadyText.textContent = `${state.target} 만들기 (${modeLabel}) 준비 완료!`;
+                }
+                if (startBtnLabel) {
+                    startBtnLabel.textContent = `${state.target} 만들기 플레이 시작`;
+                }
+            }
+
+            function showStartScreen() {
+                state.gameStarted = false;
+                state.isPaused = false;
+                state.isAutoShuffling = false;
+                state.isGameOver = false;
+
+                if (state.timerInterval) {
+                    clearInterval(state.timerInterval);
+                    state.timerInterval = null;
+                }
+                if (state.autoShuffleTimeout) {
+                    clearTimeout(state.autoShuffleTimeout);
+                    state.autoShuffleTimeout = null;
+                }
+
+                state.score = 0;
+                state.combo = 0;
+                state.timeLeft = GAME_DURATION;
+
+                pauseOverlay.classList.add('hidden');
+                autoShuffleOverlay.classList.add('hidden');
+                gameoverOverlay.classList.add('hidden');
+                startOverlay.classList.remove('hidden');
+
+                buildGridData();
+                renderGrid();
+                clearSelection();
+                syncStageAndModeUI();
+                updateHUD();
+            }
+
+            function startNewGame() {
+                state.gameStarted = true;
+                state.isPaused = false;
+                state.isAutoShuffling = false;
+                state.isGameOver = false;
+                state.score = 0;
+                state.combo = 0;
+                state.lastMatchTime = 0;
+                state.timeLeft = GAME_DURATION;
+
+                if (state.timerInterval) {
+                    clearInterval(state.timerInterval);
+                    state.timerInterval = null;
+                }
+                if (state.autoShuffleTimeout) {
+                    clearTimeout(state.autoShuffleTimeout);
+                    state.autoShuffleTimeout = null;
+                }
+
+                startOverlay.classList.add('hidden');
+                pauseOverlay.classList.add('hidden');
+                autoShuffleOverlay.classList.add('hidden');
+                gameoverOverlay.classList.add('hidden');
+
+                buildGridData();
+                renderGrid();
+                clearSelection();
+                syncStageAndModeUI();
+                updateHUD();
+                startTimer();
+            }
+
+            // --- 6. 감귤 격자 렌더링 ---
+            function renderGrid() {
+                gridContainer.style.gridTemplateColumns = `repeat(${COLS}, minmax(0, 1fr))`;
+                gridContainer.style.gridTemplateRows = `repeat(${ROWS}, minmax(0, 1fr))`;
+                gridContainer.innerHTML = '';
+
+                const fontSizeClass = state.target >= 100
+                    ? 'text-xs sm:text-sm md:text-base'
+                    : (state.target >= 50 ? 'text-xs sm:text-base md:text-lg' : 'text-sm sm:text-lg md:text-xl');
+
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const cellObj = state.grid[r][c];
+                        const cellEl = document.createElement('div');
+                        cellEl.className = 'grid-cell';
+                        cellEl.dataset.r = r;
+                        cellEl.dataset.c = c;
+
+                        if (!cellObj.removed) {
+                            const tangEl = document.createElement('div');
+                            tangEl.className = 'tangerine';
+                            tangEl.innerHTML = `
+                                <svg viewBox="0 0 64 64" class="w-full h-full overflow-visible">
+                                    <circle cx="32" cy="36" r="24" fill="#FF8C1A" stroke="#E65100" stroke-width="2" class="tangerine-body"/>
+                                    <ellipse cx="24" cy="27" rx="6" ry="3.5" transform="rotate(-25 24 27)" fill="#FFC107" opacity="0.55"/>
+                                    <path d="M32 12 C32 6, 43 4, 47 10 C41 15, 34 14, 32 12 Z" fill="#38A169"/>
+                                    <path d="M32 13 L32 8" stroke="#22543D" stroke-width="2.5" stroke-linecap="round"/>
+                                </svg>
+                                <span class="tangerine-num absolute inset-0 flex items-center justify-center pt-1.5 ${fontSizeClass} pointer-events-none">
+                                    ${cellObj.value}
+                                </span>
+                            `;
+                            cellEl.appendChild(tangEl);
+                        }
+
+                        gridContainer.appendChild(cellEl);
+                    }
+                }
+            }
+
+            // --- 7. 좌표 계산 및 직사각형 영역 평가 ---
+            function getCellFromPoint(clientX, clientY) {
+                const rect = gridContainer.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return null;
+
+                const relX = Math.max(0, Math.min(rect.width - 1, clientX - rect.left));
+                const relY = Math.max(0, Math.min(rect.height - 1, clientY - rect.top));
+
+                const c = Math.min(COLS - 1, Math.max(0, Math.floor((relX / rect.width) * COLS)));
+                const r = Math.min(ROWS - 1, Math.max(0, Math.floor((relY / rect.height) * ROWS)));
+                return { r, c };
+            }
+
+            function computeBoundingBoxFromCells(cells) {
+                let minR = ROWS - 1, maxR = 0, minC = COLS - 1, maxC = 0;
+                cells.forEach(cell => {
+                    if (cell.r < minR) minR = cell.r;
+                    if (cell.r > maxR) maxR = cell.r;
+                    if (cell.c < minC) minC = cell.c;
+                    if (cell.c > maxC) maxC = cell.c;
+                });
+                return { minR, maxR, minC, maxC };
+            }
+
+            function evaluateBox(box) {
+                let sum = 0;
+                const items = [];
+
+                gridContainer.querySelectorAll('.tangerine').forEach(el => {
+                    el.classList.remove('in-selection', 'anchor-selected');
+                });
+
+                state.tapAnchors.forEach(anchor => {
+                    const anchorEl = gridContainer.querySelector(`.grid-cell[data-r="${anchor.r}"][data-c="${anchor.c}"] .tangerine`);
+                    if (anchorEl) anchorEl.classList.add('anchor-selected');
+                });
+
+                for (let r = box.minR; r <= box.maxR; r++) {
+                    for (let c = box.minC; c <= box.maxC; c++) {
+                        const cellObj = state.grid[r][c];
+                        if (!cellObj.removed) {
+                            sum += cellObj.value;
+                            items.push(cellObj);
+                            const el = gridContainer.querySelector(`.grid-cell[data-r="${r}"][data-c="${c}"] .tangerine`);
+                            if (el) el.classList.add('in-selection');
+                        }
+                    }
+                }
+
+                // 시각적 직사각형 박스 위치 업데이트
+                const topLeftCell = gridContainer.querySelector(`.grid-cell[data-r="${box.minR}"][data-c="${box.minC}"]`);
+                const bottomRightCell = gridContainer.querySelector(`.grid-cell[data-r="${box.maxR}"][data-c="${box.maxC}"]`);
+                if (topLeftCell && bottomRightCell) {
+                    const wrapperRect = boardWrapper.getBoundingClientRect();
+                    const tlRect = topLeftCell.getBoundingClientRect();
+                    const brRect = bottomRightCell.getBoundingClientRect();
+
+                    selectionBoxEl.style.left = `${tlRect.left - wrapperRect.left - 2}px`;
+                    selectionBoxEl.style.top = `${tlRect.top - wrapperRect.top - 2}px`;
+                    selectionBoxEl.style.width = `${brRect.right - tlRect.left + 4}px`;
+                    selectionBoxEl.style.height = `${brRect.bottom - tlRect.top + 4}px`;
+                    selectionBoxEl.classList.remove('hidden');
+                }
+
+                // HUD 합계 및 상태 표시 업데이트
+                hudCurrentSum.textContent = sum;
+                const isExactMatch = (sum === state.target && items.length >= 2);
+                if (isExactMatch) {
+                    selectionBoxEl.classList.add('valid-match');
+                    hudCurrentSum.className = 'text-2xl sm:text-3xl font-black text-green-600';
+                    hudSumStatus.textContent = '정답! 🎉';
+                    hudSumStatus.className = 'text-xs font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700 ml-1';
+                } else if (sum > state.target) {
+                    selectionBoxEl.classList.remove('valid-match');
+                    hudCurrentSum.className = 'text-2xl sm:text-3xl font-black text-red-600';
+                    hudSumStatus.textContent = `${sum - state.target} 초과!`;
+                    hudSumStatus.className = 'text-xs font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 ml-1';
+                } else {
+                    selectionBoxEl.classList.remove('valid-match');
+                    hudCurrentSum.className = 'text-2xl sm:text-3xl font-black text-orange-600';
+                    hudSumStatus.textContent = `${state.target - sum} 더 필요`;
+                    hudSumStatus.className = 'text-xs font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 ml-1';
+                }
+
+                return { sum, items };
+            }
+
+            function clearVisualSelection() {
+                selectionBoxEl.classList.add('hidden');
+                selectionBoxEl.classList.remove('valid-match', 'shake-box');
+                gridContainer.querySelectorAll('.tangerine').forEach(el => {
+                    el.classList.remove('in-selection', 'anchor-selected');
+                });
+                hudCurrentSum.textContent = '0';
+                hudCurrentSum.className = 'text-2xl sm:text-3xl font-black text-gray-400';
+                hudSumStatus.textContent = state.gameStarted ? '선택 대기' : '대기 중';
+                hudSumStatus.className = 'text-xs font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 ml-1';
+            }
+
+            function clearSelection() {
+                state.isDragging = false;
+                state.dragStartCell = null;
+                state.dragCurrentCell = null;
+                state.tapAnchors = [];
+                state.activeBox = null;
+                touchHelperBar.classList.add('hidden');
+                touchHelperBar.classList.remove('flex');
+                clearVisualSelection();
+            }
+
+            // --- 8. 감귤 수확 및 점수 연출 ---
+            function harvestItems(items) {
+                const now = Date.now();
+                state.combo = (now - state.lastMatchTime < 3500) ? state.combo + 1 : 1;
+                state.lastMatchTime = now;
+
+                sound.playPop(state.combo);
+                clearHints();
+
+                const wrapperRect = boardWrapper.getBoundingClientRect();
+                let centerX = 0, centerY = 0;
+
+                items.forEach(item => {
+                    state.grid[item.r][item.c].removed = true;
+                    const cellEl = gridContainer.querySelector(`.grid-cell[data-r="${item.r}"][data-c="${item.c}"]`);
+                    if (cellEl) {
+                        const rect = cellEl.getBoundingClientRect();
+                        const x = rect.left - wrapperRect.left + rect.width / 2;
+                        const y = rect.top - wrapperRect.top + rect.height / 2;
+                        centerX += x;
+                        centerY += y;
+
+                        spawnJuiceParticles(x, y);
+                        cellEl.innerHTML = '';
+                    }
+                });
+
+                if (items.length > 0) {
+                    centerX /= items.length;
+                    centerY /= items.length;
+                    const comboText = state.combo >= 2 ? ` (${state.combo}콤보!)` : '';
+                    spawnScorePopup(centerX, centerY, `+${items.length}${comboText}`);
+                }
+
+                state.score += items.length;
+                saveBestScore();
+                clearSelection();
+
+                setTimeout(() => {
+                    checkBoardStateAndAutoReshuffle();
+                }, 220);
+            }
+
+            function spawnJuiceParticles(x, y) {
+                const colors = ['#ff9800', '#ffb74d', '#ff6d00', '#ffd54f', '#8bc34a'];
+                for (let i = 0; i < 8; i++) {
+                    const particle = document.createElement('div');
+                    particle.className = 'juice-particle';
+                    const size = Math.random() * 7 + 5;
+                    const angle = (Math.PI * 2 * i) / 8 + (Math.random() * 0.4);
+                    const dist = Math.random() * 26 + 15;
+
+                    particle.style.width = `${size}px`;
+                    particle.style.height = `${size}px`;
+                    particle.style.backgroundColor = colors[i % colors.length];
+                    particle.style.left = `${x - size / 2}px`;
+                    particle.style.top = `${y - size / 2}px`;
+                    particle.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+                    particle.style.setProperty('--ty', `${Math.sin(angle) * dist}px`);
+
+                    boardWrapper.appendChild(particle);
+                    setTimeout(() => particle.remove(), 580);
+                }
+            }
+
+            function spawnScorePopup(x, y, text) {
+                const popup = document.createElement('div');
+                popup.className = 'score-popup text-xl sm:text-2xl';
+                popup.textContent = text;
+                popup.style.left = `${x}px`;
+                popup.style.top = `${y}px`;
+                boardWrapper.appendChild(popup);
+                setTimeout(() => popup.remove(), 820);
+            }
+
+            // --- 9. 2D 누적합(Prefix Sum) 기반 조합 탐색 및 힌트 ---
+            function findValidMove() {
+                const valGrid = Array.from({ length: ROWS + 1 }, () => Array(COLS + 1).fill(0));
+                const cntGrid = Array.from({ length: ROWS + 1 }, () => Array(COLS + 1).fill(0));
+
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        const cell = state.grid[r][c];
+                        const v = cell.removed ? 0 : cell.value;
+                        const cnt = cell.removed ? 0 : 1;
+                        valGrid[r + 1][c + 1] = v + valGrid[r][c + 1] + valGrid[r + 1][c] - valGrid[r][c];
+                        cntGrid[r + 1][c + 1] = cnt + cntGrid[r][c + 1] + cntGrid[r + 1][c] - cntGrid[r][c];
+                    }
+                }
+
+                const validBoxes = [];
+
+                for (let r1 = 0; r1 < ROWS; r1++) {
+                    for (let r2 = r1; r2 < ROWS; r2++) {
+                        for (let c1 = 0; c1 < COLS; c1++) {
+                            for (let c2 = c1; c2 < COLS; c2++) {
+                                const sum = valGrid[r2 + 1][c2 + 1] - valGrid[r1][c2 + 1] - valGrid[r2 + 1][c1] + valGrid[r1][c1];
+                                if (sum > state.target) break;
+                                if (sum === state.target) {
+                                    const count = cntGrid[r2 + 1][c2 + 1] - cntGrid[r1][c2 + 1] - cntGrid[r2 + 1][c1] + cntGrid[r1][c1];
+                                    if (count >= 2) {
+                                        validBoxes.push({ minR: r1, maxR: r2, minC: c1, maxC: c2, count: count });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (validBoxes.length === 0) return null;
+                validBoxes.sort((a, b) => a.count - b.count);
+                return validBoxes[0];
+            }
+
+            function clearHints() {
+                gridContainer.querySelectorAll('.tangerine.hint-glow').forEach(el => {
+                    el.classList.remove('hint-glow');
+                });
+            }
+
+            function showHint() {
+                if (!state.gameStarted || state.isPaused || state.isAutoShuffling || state.isGameOver) return;
+                clearHints();
+                clearSelection();
+
+                const box = findValidMove();
+                if (!box) {
+                    checkBoardStateAndAutoReshuffle();
+                    return;
+                }
+
+                sound.playSelectTick();
+                for (let r = box.minR; r <= box.maxR; r++) {
+                    for (let c = box.minC; c <= box.maxC; c++) {
+                        if (!state.grid[r][c].removed) {
+                            const el = gridContainer.querySelector(`.grid-cell[data-r="${r}"][data-c="${c}"] .tangerine`);
+                            if (el) el.classList.add('hint-glow');
+                        }
+                    }
+                }
+            }
+
+            // --- 10. 자동 일시정지 & 확정적 재배치 로직 ---
+            function checkBoardStateAndAutoReshuffle() {
+                if (!state.gameStarted || state.isGameOver || state.isAutoShuffling) return;
+
+                const remainingCells = [];
+                let totalRemainingSum = 0;
+
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        if (!state.grid[r][c].removed) {
+                            remainingCells.push(state.grid[r][c]);
+                            totalRemainingSum += state.grid[r][c].value;
+                        }
+                    }
+                }
+
+                if (remainingCells.length === 0) {
+                    endGame(true, '모든 감귤을 완벽하게 수확했어요! 최고예요!');
+                    return;
+                }
+
+                if (remainingCells.length < 2 || totalRemainingSum < state.target) {
+                    endGame(
+                        true,
+                        `남은 감귤의 총합(${totalRemainingSum})이 목표 숫자(${state.target})보다 작아서 수확을 멋지게 마무리했어요! 🎉`
+                    );
+                    return;
+                }
+
+                const validMove = findValidMove();
+                if (validMove) return;
+
+                // 남은 총합은 목표 이상인데 가능한 직사각형이 0개 -> 자동 일시정지 및 재배치 실행
+                triggerAutoReshuffle();
+            }
+
+            function triggerAutoReshuffle() {
+                state.isAutoShuffling = true;
+                state.isPaused = true;
+                clearHints();
+                clearSelection();
+                updateHUD();
+
+                sound.playInvalid();
+                autoShuffleOverlay.classList.remove('hidden');
+
+                state.autoShuffleTimeout = setTimeout(() => {
+                    state.autoShuffleTimeout = null;
+                    if (!state.gameStarted || state.isGameOver) return;
+
+                    const foundSolvable = shuffleRemainingTangerines(true);
+                    autoShuffleOverlay.classList.add('hidden');
+                    state.isAutoShuffling = false;
+
+                    if (!foundSolvable) {
+                        const remainingCount = state.grid.flat().filter(c => !c.removed).length;
+                        endGame(
+                            true,
+                            `더 이상 ${state.target}을(를) 만들 수 있는 숫자 조합이 없어 게임을 완료했어요! (남은 감귤: ${remainingCount}개)`
+                        );
+                        return;
+                    }
+
+                    state.isPaused = false;
+                    updateHUD();
+                }, 1300);
+            }
+
+            function shuffleRemainingTangerines(withAnimation = true) {
+                if (!state.gameStarted || state.isGameOver) return false;
+                clearHints();
+                clearSelection();
+
+                const remainingCells = [];
+                const values = [];
+                for (let r = 0; r < ROWS; r++) {
+                    for (let c = 0; c < COLS; c++) {
+                        if (!state.grid[r][c].removed) {
+                            remainingCells.push(state.grid[r][c]);
+                            values.push(state.grid[r][c].value);
+                        }
+                    }
+                }
+
+                if (remainingCells.length < 2) return false;
+
+                // 1) 최대 50회 빠른 셔플 시도
+                let foundValid = false;
+                for (let attempt = 0; attempt < 50; attempt++) {
+                    for (let i = values.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        const tmp = values[i];
+                        values[i] = values[j];
+                        values[j] = tmp;
+                    }
+                    for (let i = 0; i < remainingCells.length; i++) {
+                        remainingCells[i].value = values[i];
+                    }
+                    if (findValidMove()) {
+                        foundValid = true;
+                        break;
+                    }
+                }
+
+                // 2) 확정 스왑 보정: 합이 목표 숫자가 되는 두 값을 찾아 인접한 두 칸에 직접 배치
+                if (!foundValid) {
+                    let pairIdx = null;
+                    for (let i = 0; i < values.length && !pairIdx; i++) {
+                        for (let j = i + 1; j < values.length; j++) {
+                            if (values[i] + values[j] === state.target) {
+                                pairIdx = [i, j];
+                                break;
+                            }
+                        }
+                    }
+
+                    if (pairIdx) {
+                        let adjCells = null;
+                        for (let r = 0; r < ROWS && !adjCells; r++) {
+                            for (let c = 0; c < COLS && !adjCells; c++) {
+                                if (state.grid[r][c].removed) continue;
+                                if (c + 1 < COLS && !state.grid[r][c + 1].removed) {
+                                    adjCells = [state.grid[r][c], state.grid[r][c + 1]];
+                                } else if (r + 1 < ROWS && !state.grid[r + 1][c].removed) {
+                                    adjCells = [state.grid[r][c], state.grid[r + 1][c]];
+                                }
+                            }
+                        }
+
+                        if (adjCells) {
+                            const valA = values[pairIdx[0]];
+                            const valB = values[pairIdx[1]];
+                            const restValues = values.filter((_, idx) => idx !== pairIdx[0] && idx !== pairIdx[1]);
+                            let restIdx = 0;
+
+                            remainingCells.forEach(cell => {
+                                if (cell === adjCells[0]) {
+                                    cell.value = valA;
+                                } else if (cell === adjCells[1]) {
+                                    cell.value = valB;
+                                } else {
+                                    cell.value = restValues[restIdx++];
+                                }
+                            });
+                            foundValid = Boolean(findValidMove());
+                        }
+                    }
+                }
+
+                if (withAnimation) {
+                    sound.playReshuffleChime();
+                } else {
+                    sound.playSelectTick();
+                }
+
+                renderGrid();
+
+                if (withAnimation) {
+                    gridContainer.querySelectorAll('.tangerine').forEach((el, idx) => {
+                        el.style.animationDelay = `${Math.min(idx * 4, 160)}ms`;
+                        el.classList.add('shuffle-pop');
+                    });
+                }
+
+                return foundValid;
+            }
+
+            // --- 11. 포인터(마우스/터치) 통합 입력 처리 ---
+            let pointerDownPos = null;
+            let hasMovedSignificantly = false;
+
+            boardWrapper.addEventListener('pointerdown', (e) => {
+                // 시작 화면이 떠 있거나 게임이 시작되지 않은 상태에서는 보드 조작 차단
+                if (!state.gameStarted || state.isPaused || state.isAutoShuffling || state.isGameOver) return;
+                if (e.target.closest('#start-overlay') || e.target.closest('#pause-overlay') || e.target.closest('#auto-shuffle-overlay') || e.target.closest('#gameover-overlay')) return;
+
+                sound.init();
+                const cell = getCellFromPoint(e.clientX, e.clientY);
+                if (!cell) return;
+
+                pointerDownPos = { x: e.clientX, y: e.clientY };
+                hasMovedSignificantly = false;
+                state.isDragging = true;
+                state.dragStartCell = cell;
+                state.dragCurrentCell = cell;
+
+                if (boardWrapper.setPointerCapture) {
+                    try { boardWrapper.setPointerCapture(e.pointerId); } catch (err) {}
+                }
+            });
+
+            boardWrapper.addEventListener('pointermove', (e) => {
+                if (!state.gameStarted || !state.isDragging || state.isPaused || state.isAutoShuffling || state.isGameOver) return;
+
+                const dx = Math.abs(e.clientX - pointerDownPos.x);
+                const dy = Math.abs(e.clientY - pointerDownPos.y);
+
+                if (dx > 8 || dy > 8) {
+                    hasMovedSignificantly = true;
+                    if (state.tapAnchors.length > 0) {
+                        state.tapAnchors = [];
+                        touchHelperBar.classList.add('hidden');
+                        touchHelperBar.classList.remove('flex');
+                    }
+                }
+
+                if (hasMovedSignificantly) {
+                    const currentCell = getCellFromPoint(e.clientX, e.clientY);
+                    if (currentCell) {
+                        state.dragCurrentCell = currentCell;
+                        const box = computeBoundingBoxFromCells([state.dragStartCell, state.dragCurrentCell]);
+                        state.activeBox = box;
+                        evaluateBox(box);
+                    }
+                }
+            });
+
+            boardWrapper.addEventListener('pointerup', (e) => {
+                if (!state.isDragging) return;
+                state.isDragging = false;
+                if (boardWrapper.releasePointerCapture) {
+                    try { boardWrapper.releasePointerCapture(e.pointerId); } catch (err) {}
+                }
+
+                if (!state.gameStarted || state.isPaused || state.isAutoShuffling || state.isGameOver) return;
+
+                if (hasMovedSignificantly) {
+                    const box = computeBoundingBoxFromCells([state.dragStartCell, state.dragCurrentCell]);
+                    const result = evaluateBox(box);
+                    if (result.sum === state.target && result.items.length >= 2) {
+                        harvestItems(result.items);
+                    } else {
+                        if (result.sum > 0 && result.items.length >= 2) sound.playInvalid();
+                        clearSelection();
+                    }
+                } else {
+                    const clickedCell = getCellFromPoint(e.clientX, e.clientY);
+                    if (!clickedCell) return;
+
+                    const cellObj = state.grid[clickedCell.r][clickedCell.c];
+                    if (cellObj.removed) {
+                        clearSelection();
+                        return;
+                    }
+
+                    const existingIdx = state.tapAnchors.findIndex(a => a.r === clickedCell.r && a.c === clickedCell.c);
+                    if (existingIdx !== -1) {
+                        state.tapAnchors.splice(existingIdx, 1);
+                        sound.playSelectTick();
+                    } else {
+                        state.tapAnchors.push(clickedCell);
+                        sound.playSelectTick();
+                    }
+
+                    if (state.tapAnchors.length === 0) {
+                        clearSelection();
+                        return;
+                    }
+
+                    const box = computeBoundingBoxFromCells(state.tapAnchors);
+                    state.activeBox = box;
+                    const result = evaluateBox(box);
+
+                    touchHelperBar.classList.remove('hidden');
+                    touchHelperBar.classList.add('flex');
+
+                    if (result.sum === state.target && result.items.length >= 2) {
+                        setTimeout(() => {
+                            harvestItems(result.items);
+                        }, 160);
+                    } else if (result.sum > state.target) {
+                        touchHelperText.textContent = `합계가 ${result.sum}(으)로 목표(${state.target})를 넘었어요! 다시 눌러 취소하거나 영역을 줄여보세요.`;
+                        selectionBoxEl.classList.remove('shake-box');
+                        void selectionBoxEl.offsetWidth;
+                        selectionBoxEl.classList.add('shake-box');
+                        sound.playInvalid();
+                    } else {
+                        touchHelperText.textContent = `현재 합계: ${result.sum} (${state.target - result.sum} 더 필요해요!). 다른 감귤을 터치해 영역을 넓혀보세요!`;
+                    }
+                }
+            });
+
+            // --- 12. 타이머 및 HUD 업데이트 ---
+            function startTimer() {
+                if (state.timerInterval) {
+                    clearInterval(state.timerInterval);
+                    state.timerInterval = null;
+                }
+                if (!state.gameStarted || !state.timerEnabled) return;
+
+                state.timerInterval = setInterval(() => {
+                    if (!state.gameStarted || state.isPaused || state.isAutoShuffling || state.isGameOver || !state.timerEnabled) return;
+
+                    state.timeLeft -= 0.1;
+                    if (state.timeLeft <= 0) {
+                        state.timeLeft = 0;
+                        updateHUD();
+                        endGame(false, '제한 시간이 종료되었어요! 다시 도전해볼까요?');
+                    } else {
+                        updateHUD();
+                    }
+                }, 100);
+            }
+
+            function formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = (seconds % 60).toFixed(1);
+                return `${mins}:${secs.padStart(4, '0')}`;
+            }
+
+            function updateHUD() {
+                hudTarget.textContent = `${state.target} 만들기`;
+                hudTargetSlash.textContent = `/ ${state.target}`;
+                hudScore.textContent = state.score;
+                hudBestScore.textContent = state.bestScores[state.target] || 0;
+
+                if (state.timerEnabled) {
+                    if (!state.gameStarted) {
+                        hudTimer.textContent = '2:00.0';
+                        timerBar.style.width = '100%';
+                        timerBar.className = 'h-full bg-red-500 transition-all duration-100';
+                    } else if (state.isAutoShuffling) {
+                        hudTimer.textContent = `${formatTime(state.timeLeft)} ⏸`;
+                        timerBar.className = 'h-full bg-amber-400 transition-all duration-100';
+                    } else {
+                        hudTimer.textContent = formatTime(state.timeLeft);
+                        const pct = Math.max(0, (state.timeLeft / GAME_DURATION) * 100);
+                        timerBar.style.width = `${pct}%`;
+                        timerBar.className = `h-full transition-all duration-100 ${pct < 20 ? 'bg-red-600 animate-pulse' : 'bg-red-500'}`;
+                    }
+                } else {
+                    hudTimer.textContent = '무제한 ∞';
+                    timerBar.style.width = '100%';
+                    timerBar.className = 'h-full bg-green-500';
+                }
+            }
+
+            function endGame(isClear, message) {
+                state.isGameOver = true;
+                if (state.timerInterval) {
+                    clearInterval(state.timerInterval);
+                    state.timerInterval = null;
+                }
+                saveBestScore();
+                sound.playClearFanfare();
+
+                document.getElementById('gameover-emoji').textContent = isClear ? '🎉🍊🎉' : '⏰🍊✨';
+                document.getElementById('gameover-title').textContent = isClear ? '수확 완료!' : '시간 종료!';
+                document.getElementById('gameover-subtitle').textContent = message;
+                document.getElementById('final-score').textContent = `${state.score}개`;
+                document.getElementById('final-best').textContent = `${state.bestScores[state.target]}개`;
+
+                gameoverOverlay.classList.remove('hidden');
+            }
+
+            // --- 13. 시작 화면 및 게임 버튼 이벤트 바인딩 ---
+            // 시작 화면의 목표 숫자 선택
+            document.querySelectorAll('.start-stage-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.target = parseInt(btn.dataset.target, 10);
+                    sound.playSelectTick();
+                    buildGridData();
+                    renderGrid();
+                    syncStageAndModeUI();
+                    updateHUD();
+                });
+            });
+
+            // 시작 화면의 시간 모드 선택
+            document.querySelectorAll('.start-mode-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.timerEnabled = btn.dataset.timed === 'true';
+                    sound.playSelectTick();
+                    syncStageAndModeUI();
+                    updateHUD();
+                });
+            });
+
+            // '▶ 플레이 시작' 버튼 클릭 시 비로소 게임 시작
+            document.getElementById('btn-start-game').addEventListener('click', () => {
+                sound.init();
+                sound.playPop(2);
+                startNewGame();
+            });
+
+            // 상단 헤더 단계 버튼 (어떤 단계를 누르든 바로 시작하지 않고 해당 단계의 시작 화면으로 이동)
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.target = parseInt(btn.dataset.target, 10);
+                    sound.playSelectTick();
+                    showStartScreen();
+                });
+            });
+
+            // 상단 HUD 타이머 모드 토글 버튼 (모드 변경 시에도 시작 전이면 대기 상태 유지)
+            const toggleTimerBtn = document.getElementById('toggle-timer-mode');
+            toggleTimerBtn.addEventListener('click', () => {
+                state.timerEnabled = !state.timerEnabled;
+                sound.playSelectTick();
+                syncStageAndModeUI();
+                updateHUD();
+                if (state.gameStarted) {
+                    if (state.timerEnabled) {
+                        startTimer();
+                    } else if (state.timerInterval) {
+                        clearInterval(state.timerInterval);
+                        state.timerInterval = null;
+                    }
+                }
+            });
+
+            // '🏠 처음으로' 버튼
+            document.getElementById('btn-home').addEventListener('click', () => {
+                sound.playSelectTick();
+                showStartScreen();
+            });
+
+            document.getElementById('gameover-home-btn').addEventListener('click', () => {
+                sound.playSelectTick();
+                showStartScreen();
+            });
+
+            document.getElementById('btn-hint').addEventListener('click', showHint);
+
+            document.getElementById('btn-shuffle').addEventListener('click', () => {
+                if (!state.gameStarted || state.isPaused || state.isAutoShuffling || state.isGameOver) return;
+                shuffleRemainingTangerines(true);
+            });
+
+            document.getElementById('btn-new-board').addEventListener('click', () => {
+                if (!state.gameStarted) return;
+                sound.playSelectTick();
+                startNewGame();
+            });
+
+            document.getElementById('btn-pause').addEventListener('click', () => {
+                if (!state.gameStarted || state.isGameOver || state.isAutoShuffling) return;
+                state.isPaused = true;
+                clearSelection();
+                pauseOverlay.classList.remove('hidden');
+            });
+
+            document.getElementById('resume-btn').addEventListener('click', () => {
+                state.isPaused = false;
+                pauseOverlay.classList.add('hidden');
+            });
+
+            document.getElementById('play-again-btn').addEventListener('click', () => {
+                sound.playSelectTick();
+                startNewGame();
+            });
+
+            document.getElementById('clear-selection-btn').addEventListener('click', () => {
+                sound.playSelectTick();
+                clearSelection();
+            });
+
+            const btnSound = document.getElementById('btn-sound');
+            const soundIcon = document.getElementById('sound-icon');
+            const soundText = document.getElementById('sound-text');
+            btnSound.addEventListener('click', () => {
+                sound.enabled = !sound.enabled;
+                soundIcon.textContent = sound.enabled ? '🔊' : '🔇';
+                soundText.textContent = sound.enabled ? '소리 켜짐' : '소리 끔';
+                if (sound.enabled) sound.playSelectTick();
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    clearSelection();
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                if (state.activeBox) {
+                    evaluateBox(state.activeBox);
+                }
+            });
+
+            // --- 14. 초기화: 열자마자 자동 시작하지 않고 시작 화면 표시 ---
+            let initialized = false;
+            function bootstrapGame() {
+                if (initialized) return;
+                initialized = true;
+                showStartScreen();
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', bootstrapGame);
+            } else {
+                bootstrapGame();
+            }
+            window.addEventListener('load', bootstrapGame);
+        })();
+    </script>
+</body>
+</html>
